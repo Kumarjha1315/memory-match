@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Memory Match — A stunning glassmorphic memory puzzle game with 20 visual themes, real-time tracking, and local leaderboards. Test your brain with 14, 16, or 20 cards.">
+  <meta property="og:title" content="Memory Match — Brain Training Puzzle Game">
+  <meta property="og:description" content="Challenge your memory with 20 visual themes, 3 grid sizes, and competitive high scores.">
+  <meta property="og:type" content="website">
+  <title>Memory Match — Brain Training Puzzle Game</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Fixed confetti canvas (above everything) -->
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Ambient radial glow driven by active theme -->
+  <div id="ambient-glow" class="ambient-glow" aria-hidden="true"></div>
+
+  <div class="app-container">
+
+    <!-- ═══════════════════════════════════════════════════════
+         HUD — pinned stats bar
+    ═══════════════════════════════════════════════════════ -->
+    <header class="hud" id="hud" aria-label="Game statistics">
+      <div class="hud-stat" id="hud-timer">
+        <span class="hud-label">⏱ TIME</span>
+        <span class="hud-value mono" id="timer-display" aria-live="off">00:00</span>
+      </div>
+      <div class="hud-divider" aria-hidden="true"></div>
+
+      <div class="hud-stat" id="hud-moves">
+        <span class="hud-label">🎯 MOVES</span>
+        <span class="hud-value mono" id="moves-display">0</span>
+      </div>
+      <div class="hud-divider" aria-hidden="true"></div>
+
+      <div class="hud-stat" id="hud-pairs">
+        <span class="hud-label">🧩 PAIRS</span>
+        <span class="hud-value mono" id="pairs-display">—</span>
+      </div>
+      <div class="hud-divider" aria-hidden="true"></div>
+
+      <div class="hud-stat" id="hud-best">
+        <span class="hud-label">🏆 BEST</span>
+        <span class="hud-value mono hud-best-val" id="best-display">—</span>
+      </div>
+
+      <button class="btn-icon" id="btn-mute"
+              title="Toggle sound"
+              aria-label="Toggle sound"
+              aria-pressed="false">
+        <span id="mute-icon">🔊</span>
+      </button>
+    </header>
+
+    <!-- ═══════════════════════════════════════════════════════
+         Controls Bar — theme, size, actions
+    ═══════════════════════════════════════════════════════ -->
+    <nav class="controls-bar" id="controls-bar" aria-label="Game controls">
+
+      <div class="controls-group">
+        <!-- Theme picker -->
+        <div class="select-wrapper" id="theme-select-wrapper">
+          <select id="theme-select" aria-label="Select visual theme">
+            <!-- Populated by game.js -->
+          </select>
+          <span class="select-chevron" aria-hidden="true">▾</span>
+        </div>
+
+        <!-- Deck size toggle -->
+        <div class="size-toggle" role="group" aria-label="Select number of cards">
+          <button class="size-btn" id="size-14" data-size="14"
+                  aria-pressed="false">14</button>
+          <button class="size-btn active" id="size-16" data-size="16"
+                  aria-pressed="true">16</button>
+          <button class="size-btn" id="size-20" data-size="20"
+                  aria-pressed="false">20</button>
+        </div>
+      </div>
+
+      <div class="controls-group controls-actions">
+        <button class="btn-primary" id="btn-start" aria-label="Start a new game">
+          ▶ Start
+        </button>
+        <button class="btn-secondary" id="btn-pause" disabled
+                aria-label="Pause game">
+          ⏸ Pause
+        </button>
+        <button class="btn-secondary" id="btn-reset"
+                aria-label="Reset game">
+          🔄 Reset
+        </button>
+      </div>
+
+    </nav>
+
+    <!-- ═══════════════════════════════════════════════════════
+         Game Area — grid + pause overlay
+    ═══════════════════════════════════════════════════════ -->
+    <main class="game-area" id="game-area" aria-label="Memory card board">
+
+      <!-- Pause overlay -->
+      <div class="pause-overlay hidden" id="pause-overlay"
+           role="status" aria-live="assertive">
+        <div class="pause-content">
+          <span class="pause-badge">⏸ PAUSED</span>
+          <p class="pause-hint">Click <strong>Resume</strong> to continue</p>
+        </div>
+      </div>
+
+      <!-- Card grid (data-cards drives CSS grid columns) -->
+      <div class="game-grid" id="game-grid"
+           data-cards="16"
+           role="grid"
+           aria-label="Memory card grid">
+
+        <!-- Idle / splash state — replaced on game start -->
+        <div class="idle-state" id="idle-state">
+          <div class="idle-shimmer" aria-hidden="true"></div>
+          <div class="idle-icon" aria-hidden="true">🃏</div>
+          <h1 class="idle-title">Memory Match</h1>
+          <p class="idle-sub">Pick a theme &amp; grid size, then hit <strong>Start</strong></p>
+          <div class="idle-chips" aria-hidden="true">
+            <span class="idle-chip">20 Themes</span>
+            <span class="idle-chip">3 Grid Sizes</span>
+            <span class="idle-chip">High Scores</span>
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+  </div><!-- /app-container -->
+
+  <!-- ═══════════════════════════════════════════════════════
+       Victory Modal
+  ═══════════════════════════════════════════════════════ -->
+  <div class="modal-backdrop hidden" id="modal-backdrop" role="presentation">
+    <div class="victory-modal"
+         id="victory-modal"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="victory-title">
+
+      <div class="victory-header">
+        <div class="victory-emoji" id="victory-emoji" aria-hidden="true">🎉</div>
+        <h2 class="victory-title" id="victory-title">You Win!</h2>
+        <div class="new-best-badge hidden" id="victory-new-best"
+             aria-live="polite">
+          🏆 NEW BEST RECORD!
+        </div>
+      </div>
+
+      <!-- Star rating -->
+      <div class="star-rating" id="victory-stars"
+           role="img" aria-label="Star rating">
+        <span class="star" id="star-1" aria-hidden="true">★</span>
+        <span class="star" id="star-2" aria-hidden="true">★</span>
+        <span class="star" id="star-3" aria-hidden="true">★</span>
+      </div>
+
+      <!-- Performance summary -->
+      <div class="victory-stats">
+        <div class="victory-stat-card">
+          <span class="victory-stat-icon" aria-hidden="true">⏱</span>
+          <span class="victory-stat-label">Time</span>
+          <span class="victory-stat-value mono" id="victory-time">00:00</span>
+        </div>
+        <div class="victory-stat-card">
+          <span class="victory-stat-icon" aria-hidden="true">🎯</span>
+          <span class="victory-stat-label">Moves</span>
+          <span class="victory-stat-value mono" id="victory-moves">0</span>
+        </div>
+        <div class="victory-stat-card">
+          <span class="victory-stat-icon" aria-hidden="true">🧩</span>
+          <span class="victory-stat-label">Pairs</span>
+          <span class="victory-stat-value mono" id="victory-pairs">0</span>
+        </div>
+      </div>
+
+      <div class="victory-actions">
+        <button class="btn-primary btn-lg" id="btn-play-again">
+          🔄 Play Again
+        </button>
+      </div>
+
+      <p class="victory-keyboard-hint">
+        Press <kbd>Enter</kbd> or <kbd>Space</kbd> to replay
+      </p>
+
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
